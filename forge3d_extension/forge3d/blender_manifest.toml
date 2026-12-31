@@ -1,0 +1,14 @@
+schema_version = "1.0.0"
+
+id = "forge3d"
+version = "0.2.0"
+name = "Forge3D AI Studio"
+tagline = "Prompt-driven, undo-safe native Blender actions via local AI daemon"
+maintainer = "Forge3D Contributors"
+type = "add-on"
+blender_version_min = "4.2.0"
+license = ["SPDX:GPL-2.0-or-later"]
+tags = ["3D View", "Modeling", "Lighting", "Material"]
+
+[permissions]
+network = "Connects to the local Forge3D AI orchestrator daemon on 127.0.0.1"
