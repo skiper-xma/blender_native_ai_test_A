@@ -70,6 +70,7 @@ function showHelp() {
     "",
     "Usage:",
     "  forge3d install [--ref main] [--blender PATH]",
+    "  forge3d install-local [--blender PATH]",
     "  forge3d update [--ref main] [--blender PATH]",
     "  forge3d uninstall [--blender PATH]",
     "  forge3d doctor",
@@ -100,25 +101,37 @@ async function downloadSource(ref) {
     throw error;
   }
 }
-async function install(options) {
+async function installProject(projectRoot, options) {
   const blender = findBlender(options.blender);
   if (!blender) throw new Error("Blender 4.2+ was not found. Install Blender or pass --blender PATH.");
   const python = findPython();
   if (!python) throw new Error("Python 3 was not found.");
+  const builder = path.join(projectRoot, "tools", "build_extension.py");
+  if (!fs.existsSync(builder)) throw new Error("Forge3D builder not found: " + builder);
+  const zipPath = path.join(projectRoot, "dist", "forge3d_extension.zip");
+  say("Building the Blender extension ZIP...");
+  run(python.command, [...python.args, builder]);
+  if (!fs.existsSync(zipPath)) throw new Error("The extension ZIP was not created.");
+  say("Installing and enabling Forge3D in Blender...");
+  run(blender, ["--command", "extension", "install-file", "--repo", "user_default", "--enable", zipPath]);
+  say("Forge3D installed. Restart Blender if it was already open.");
+}
+async function install(options) {
   say("Downloading Forge3D source from GitHub (" + options.ref + ")...");
   const source = await downloadSource(options.ref);
-  try {
-    const builder = path.join(source.projectRoot, "tools", "build_extension.py");
-    const zipPath = path.join(source.projectRoot, "dist", "forge3d_extension.zip");
-    say("Building the Blender extension ZIP...");
-    run(python.command, [...python.args, builder]);
-    if (!fs.existsSync(zipPath)) throw new Error("The extension ZIP was not created.");
-    say("Installing and enabling Forge3D in Blender...");
-    run(blender, ["--command", "extension", "install-file", "--repo", "user_default", "--enable", zipPath]);
-    say("Forge3D installed. Restart Blender if it was already open.");
-  } finally {
-    await fs.promises.rm(source.tempRoot, { recursive: true, force: true });
-  }
+  try { await installProject(source.projectRoot, options); }
+  finally { await fs.promises.rm(source.tempRoot, { recursive: true, force: true }); }
+}
+async function installLocal(options) {
+  const candidates = [
+    path.join(process.cwd(), "Forge3D-Stage1.1-PathA", "Forge3D"),
+    path.join(process.cwd(), "tools"),
+    path.join(__dirname, "..", "Forge3D-Stage1.1-PathA", "Forge3D")
+  ];
+  const projectRoot = candidates.find(candidate => fs.existsSync(path.join(candidate, "tools", "build_extension.py")));
+  if (!projectRoot) throw new Error("Could not find Forge3D source. Run this command from the extracted repository root.");
+  say("Using local Forge3D source: " + projectRoot);
+  await installProject(projectRoot, options);
 }
 function uninstall(options) {
   const blender = findBlender(options.blender);
@@ -138,6 +151,7 @@ async function main() {
   const options = parseArgs(process.argv.slice(2));
   try {
     if (options.command === "install" || options.command === "update") await install(options);
+    else if (options.command === "install-local") await installLocal(options);
     else if (options.command === "uninstall") uninstall(options);
     else if (options.command === "doctor") doctor(options);
     else if (options.command === "help") showHelp();
