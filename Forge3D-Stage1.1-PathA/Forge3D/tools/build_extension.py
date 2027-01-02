@@ -8,31 +8,55 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT_ZIP = ROOT / "dist" / "forge3d_extension.zip"
 
 
+def _add_tree(zf: zipfile.ZipFile, source: Path, archive_root: str = "") -> None:
+    for path in sorted(source.rglob("*")):
+        if not path.is_file() or "__pycache__" in path.parts or path.suffix in {".pyc", ".pyo"}:
+            continue
+        relative = path.relative_to(source).as_posix()
+        archive_name = f"{archive_root}/{relative}" if archive_root else relative
+        zf.write(path, archive_name)
+
+
 def build_extension_zip(out_path: Path = OUT_ZIP) -> Path:
     out_path.parent.mkdir(parents=True, exist_ok=True)
     ext_dir = ROOT / "blender_extension"
     shared_dir = ROOT / "shared"
+    orchestrator_dir = ROOT / "orchestrator"
 
-    if not (ext_dir / "blender_manifest.toml").is_file():
-        raise FileNotFoundError(f"Blender extension manifest not found: {ext_dir / 'blender_manifest.toml'}")
-    if not (ext_dir / "__init__.py").is_file():
-        raise FileNotFoundError(f"Blender extension entry point not found: {ext_dir / '__init__.py'}")
+    required = (
+        ext_dir / "blender_manifest.toml",
+        ext_dir / "__init__.py",
+        shared_dir / "__init__.py",
+        shared_dir / "schemas.py",
+        orchestrator_dir / "__init__.py",
+        orchestrator_dir / "__main__.py",
+        orchestrator_dir / "planner.py",
+        orchestrator_dir / "server.py",
+    )
+    for path in required:
+        if not path.is_file():
+            raise FileNotFoundError(f"Required Forge3D runtime file missing: {path}")
 
+    # Blender expects the manifest and extension __init__.py at ZIP root.
+    # The extension is installed into a folder named after its manifest ID.
     with zipfile.ZipFile(out_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-        for path in sorted(ext_dir.rglob("*")):
-            if not path.is_file() or "__pycache__" in path.parts or path.suffix in {".pyc", ".pyo"}:
-                continue
-            zf.write(path, path.relative_to(ext_dir).as_posix())
-
-        for path in sorted(shared_dir.rglob("*")):
-            if not path.is_file() or "__pycache__" in path.parts or path.suffix in {".pyc", ".pyo"}:
-                continue
-            zf.write(path, (Path("shared") / path.relative_to(shared_dir)).as_posix())
+        _add_tree(zf, ext_dir)
+        _add_tree(zf, shared_dir, "shared")
+        _add_tree(zf, orchestrator_dir, "orchestrator")
 
     with zipfile.ZipFile(out_path, "r") as zf:
         names = set(zf.namelist())
-        if "blender_manifest.toml" not in names or "__init__.py" not in names:
-            raise RuntimeError("Built ZIP is not a valid Blender extension layout: manifest and __init__.py must be at ZIP root.")
+        required_archive_files = {
+            "blender_manifest.toml",
+            "__init__.py",
+            "shared/schemas.py",
+            "orchestrator/__main__.py",
+            "orchestrator/planner.py",
+            "orchestrator/server.py",
+        }
+        missing = required_archive_files - names
+        if missing:
+            raise RuntimeError(f"Built ZIP is missing required runtime files: {', '.join(sorted(missing))}")
 
     return out_path
 
