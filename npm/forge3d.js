@@ -55,7 +55,7 @@ function findPython() {
 }
 function parseArgs(args) {
   const result = { command: args[0] || "help", ref: DEFAULT_REF, blender: null };
-  for (let i = 1; i++; i += 1) {
+  for (let i = 1; i < args.length; i += 1) {
     if (args[i] === "--ref" && args[i + 1]) result.ref = args[++i];
     else if (args[i] === "--blender" && args[i + 1]) result.blender = args[++i];
     else if (args[i] === "--help" || args[i] === "-h") result.command = "help";
