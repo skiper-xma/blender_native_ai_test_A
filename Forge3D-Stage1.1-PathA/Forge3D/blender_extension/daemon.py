@@ -33,7 +33,7 @@ class DaemonManager:
     """Starts, monitors, reuses, and cleanly stops a local orchestrator subprocess."""
 
     def __init__(self, repo_root: Path | None = None, python_executable: str | None = None):
-        self.repo_root = Path(repo_root) if repo_root else Path(__file__).resolve().parents[1]
+        self.repo_root = Path(repo_root) if repo_root else Path(__file__).resolve().parent
         self.python_executable = python_executable or sys.executable
         self._process: subprocess.Popen | None = None
         self._lock = threading.RLock()
