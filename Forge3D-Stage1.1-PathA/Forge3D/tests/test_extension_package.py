@@ -1,5 +1,6 @@
 import importlib.util
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import tomllib
@@ -28,32 +29,45 @@ class ExtensionPackageTests(unittest.TestCase):
         expected = tuple(int(part) for part in APP_VERSION.split(".")[:3])
         self.assertEqual(bl_info["version"], expected)
 
-    def test_standalone_extension_zip_is_self_contained_and_importable(self):
+    def test_standalone_extension_zip_contains_complete_runtime(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "forge3d_extension.zip"
             build_extension_zip(out)
+            install_dir = Path(tmp) / "forge3d"
+            install_dir.mkdir()
             with zipfile.ZipFile(out) as zf:
-                names = zf.namelist()
-                self.assertIn("forge3d/blender_manifest.toml", names)
-                self.assertIn("forge3d/__init__.py", names)
-                self.assertIn("forge3d/shared/schemas.py", names)
-                self.assertFalse(any("orchestrator" in n for n in names))
+                names = set(zf.namelist())
+                self.assertIn("blender_manifest.toml", names)
+                self.assertIn("__init__.py", names)
+                self.assertIn("shared/schemas.py", names)
+                self.assertIn("orchestrator/__main__.py", names)
+                self.assertIn("orchestrator/planner.py", names)
+                self.assertIn("orchestrator/server.py", names)
                 self.assertFalse(any("__pycache__" in n or n.endswith(".pyc") for n in names))
-                zf.extractall(tmp)
+                zf.extractall(install_dir)
 
-            # Verify standalone relative imports work without the repo root on sys.path.
-            ext_parent = str(Path(tmp))
-            sys.path.insert(0, ext_parent)
+            # Simulate Blender's installed extension package directory.
+            spec = importlib.util.spec_from_file_location(
+                "forge3d_isolated_test",
+                install_dir / "__init__.py",
+                submodule_search_locations=[str(install_dir)],
+            )
+            assert spec and spec.loader
+            mod = importlib.util.module_from_spec(spec)
+            sys.modules[spec.name] = mod
             try:
-                spec = importlib.util.spec_from_file_location(
-                    "forge3d_isolated_test", Path(tmp) / "forge3d" / "__init__.py",
-                    submodule_search_locations=[str(Path(tmp) / "forge3d")],
-                )
-                assert spec and spec.loader
-                mod = importlib.util.module_from_spec(spec)
-                sys.modules[spec.name] = mod
                 spec.loader.exec_module(mod)
-                self.assertEqual(mod.bl_info["version"], tuple(int(p) for p in APP_VERSION.split(".")[:3]))
+                self.assertEqual(mod.bl_info["version"], tuple(int(p) for p in APP_VERSION.split(".")))
             finally:
-                sys.modules.pop("forge3d_isolated_test", None)
-                sys.path.remove(ext_parent)
+                sys.modules.pop(spec.name, None)
+
+            # The bundled daemon must be launchable from the installed extension root.
+            result = subprocess.run(
+                [sys.executable, "-m", "orchestrator", "--help"],
+                cwd=install_dir,
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("--provider", result.stdout)
