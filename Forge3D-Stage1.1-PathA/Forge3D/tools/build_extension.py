@@ -12,15 +12,28 @@ def build_extension_zip(out_path: Path = OUT_ZIP) -> Path:
     out_path.parent.mkdir(parents=True, exist_ok=True)
     ext_dir = ROOT / "blender_extension"
     shared_dir = ROOT / "shared"
+
+    if not (ext_dir / "blender_manifest.toml").is_file():
+        raise FileNotFoundError(f"Blender extension manifest not found: {ext_dir / 'blender_manifest.toml'}")
+    if not (ext_dir / "__init__.py").is_file():
+        raise FileNotFoundError(f"Blender extension entry point not found: {ext_dir / '__init__.py'}")
+
     with zipfile.ZipFile(out_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-        for p in sorted(ext_dir.rglob("*")):
-            if not p.is_file() or "__pycache__" in p.parts or p.suffix in {".pyc", ".pyo"}:
+        for path in sorted(ext_dir.rglob("*")):
+            if not path.is_file() or "__pycache__" in path.parts or path.suffix in {".pyc", ".pyo"}:
                 continue
-            zf.write(p, (Path("forge3d") / p.relative_to(ext_dir)).as_posix())
-        for p in sorted(shared_dir.rglob("*")):
-            if not p.is_file() or "__pycache__" in p.parts or p.suffix in {".pyc", ".pyo"}:
+            zf.write(path, path.relative_to(ext_dir).as_posix())
+
+        for path in sorted(shared_dir.rglob("*")):
+            if not path.is_file() or "__pycache__" in path.parts or path.suffix in {".pyc", ".pyo"}:
                 continue
-            zf.write(p, (Path("forge3d") / "shared" / p.relative_to(shared_dir)).as_posix())
+            zf.write(path, (Path("shared") / path.relative_to(shared_dir)).as_posix())
+
+    with zipfile.ZipFile(out_path, "r") as zf:
+        names = set(zf.namelist())
+        if "blender_manifest.toml" not in names or "__init__.py" not in names:
+            raise RuntimeError("Built ZIP is not a valid Blender extension layout: manifest and __init__.py must be at ZIP root.")
+
     return out_path
 
 
