@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+import shutil
 import threading
 import time
 import urllib.error
@@ -29,12 +30,32 @@ def check_daemon_health(host: str = shared_config.DEFAULT_HOST,
     return None
 
 
+def _default_python_executable() -> str:
+    """Find a real Python interpreter; Blender's sys.executable may be blender.exe."""
+    candidates = (
+        Path(sys.prefix) / "bin" / "python.exe",
+        Path(sys.prefix) / "bin" / "python3.exe",
+    )
+    for candidate in candidates:
+        if candidate.is_file():
+            return str(candidate)
+    discovered = shutil.which("python") or shutil.which("python3")
+    if discovered:
+        return discovered
+    executable = Path(sys.executable)
+    if executable.name.lower().startswith(("python", "pythonw")):
+        return str(executable)
+    # Last resort: retain the current executable so the daemon can report a
+    # useful startup error rather than failing during extension registration.
+    return str(executable)
+
+
 class DaemonManager:
     """Starts, monitors, reuses, and cleanly stops a local orchestrator subprocess."""
 
     def __init__(self, repo_root: Path | None = None, python_executable: str | None = None):
         self.repo_root = Path(repo_root) if repo_root else Path(__file__).resolve().parent
-        self.python_executable = python_executable or sys.executable
+        self.python_executable = python_executable or _default_python_executable()
         self._process: subprocess.Popen | None = None
         self._lock = threading.RLock()
         self._owned_target: tuple[str, int] | None = None
