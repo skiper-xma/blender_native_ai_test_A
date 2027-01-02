@@ -1,0 +1,11 @@
+{
+  "name": "forge3d-blender",
+  "version": "0.1.0",
+  "description": "Install and manage Forge3D AI Studio for Blender from npm",
+  "license": "MIT",
+  "engines": { "node": ">=20" },
+  "bin": { "forge3d": "./npm/forge3d.js" },
+  "files": ["npm/forge3d.js", "README.md", "LICENSE"],
+  "dependencies": { "extract-zip": "^2.0.1" },
+  "keywords": ["blender", "blender-extension", "forge3d", "3d", "ai"]
+}
